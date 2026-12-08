@@ -1,7 +1,14 @@
 export const agenda = [
-  { id: 'lab', time: '09:00', title: 'Engineering lab', context: 'Lab 2 · Materials testing', category: 'Class', status: 'Marked absent', icon: '⌁', tone: 'rose', detail: 'The sample register has Maya marked absent. The lab covered the stress–strain graph and what to record during a materials test.' },
-  { id: 'studio', time: '14:00', title: 'Design studio', context: 'Studio 3 · Bring your sketches', category: 'Class', status: 'Today', icon: '◇', tone: 'lilac', detail: 'Bring two concept sketches. The first 20 minutes are set aside for peer feedback.' },
-  { id: 'makers', time: '18:30', title: 'Makers Club open studio', context: 'Innovation Hub · 18:30–20:00', category: 'Campus event', status: 'Drop in', icon: '✦', tone: 'mint', detail: 'Try a small build or watch a demo. Drop in any time between 18:30 and 20:00. The Innovation Hub is next to Studio 3 in this sample campus.' },
+  { id: 'lab', time: '09:00', title: 'Engineering lab', context: 'Lab 2 · Materials testing', category: 'Class', status: 'Marked absent', icon: '⌁', tone: 'rose', detail: 'The lab covered the stress–strain graph and what to record during a materials test.', catchUp: 'Start by sketching a stress–strain curve and writing one question for your tutor.' },
+  { id: 'studio', time: '14:00', title: 'Design studio', context: 'Studio 3 · Bring your sketches', category: 'Class', status: 'Today', icon: '◇', tone: 'lilac', detail: 'Bring two concept sketches. The first 20 minutes are set aside for peer feedback.', catchUp: 'Choose two concept sketches and ask a teammate what feedback the group discussed.' },
+  { id: 'makers', time: '18:30', title: 'Makers Club open studio', context: 'Innovation Hub · 18:30–20:00', category: 'Campus event', status: 'Drop in', icon: '✦', tone: 'mint', hobbies: ['making', 'building', 'crafts', 'design', 'robotics', 'engineering', 'coding', 'programming', '3d printing'], detail: 'Try a small build or watch a demo. Drop in any time between 18:30 and 20:00. The Innovation Hub is next to Studio 3 in this sample campus.' },
+];
+
+export const upcomingEvents = [
+  { id: 'sketch-walk', date: 'Tue, 8 Dec', time: '17:00', title: 'Campus sketch walk', context: 'Library courtyard', category: 'Campus event', status: 'Drop in', icon: '✎', tone: 'lilac', hobbies: ['art', 'drawing', 'sketching', 'illustration', 'painting', 'photography'], detail: 'Meet at the library courtyard for a relaxed 30-minute sketch walk. Bring paper or a tablet. You can sketch with the group or just walk along.' },
+  { id: 'badminton', date: 'Wed, 9 Dec', time: '18:00', title: 'Casual badminton', context: 'Sports hall', category: 'Campus event', status: 'Drop in', icon: '◇', tone: 'mint', hobbies: ['badminton', 'sports', 'fitness', 'exercise', 'racket sports'], detail: 'An hour of casual doubles in the sports hall. Spare rackets are available in this sample event.' },
+  { id: 'music', date: 'Thu, 10 Dec', time: '17:30', title: 'Music club open jam', context: 'Student lounge', category: 'Campus event', status: 'Drop in', icon: '♪', tone: 'rose', hobbies: ['music', 'guitar', 'piano', 'singing', 'drumming', 'songwriting', 'bass', 'keyboard'], detail: 'Bring an instrument, sing with the group, or come and listen. The session starts at 17:30.' },
+  { id: 'games', date: 'Fri, 11 Dec', time: '16:30', title: 'Games club drop-in', context: 'Student lounge', category: 'Campus event', status: 'Drop in', icon: '▦', tone: 'lilac', hobbies: ['gaming', 'board games', 'video games', 'tabletop', 'chess', 'games'], detail: 'Play a quick board game or join a cooperative console game. The club welcomes beginners and drop-in players.' },
 ];
 
 export const assignments = [
@@ -21,6 +28,7 @@ export const starters = [
   { id: 'reset', label: 'Reset my day', icon: '✦' },
   { id: 'missed', label: 'Catch me up', icon: '↻' },
   { id: 'event', label: 'Can I make the club event?', icon: '◇' },
+  { id: 'interests', label: 'Events for my hobbies', icon: '✧' },
   { id: 'person', label: 'Help me reach someone', icon: '☷' },
 ];
 

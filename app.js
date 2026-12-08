@@ -1,4 +1,4 @@
-import { agenda, assignments, contacts, moods, starters } from './school.js';
+import { agenda, assignments, contacts, moods, starters, upcomingEvents } from './school.js';
 
 const view = document.querySelector('#view');
 const modal = document.querySelector('#modal');
@@ -7,15 +7,27 @@ const closeButton = document.querySelector('#close-template').innerHTML;
 const toast = document.querySelector('#toast');
 const storageKey = 'count-on-me-demo-v1';
 const tabs = ['today', 'companion', 'school', 'settings'];
-const initialState = () => ({ name: 'Nova', tone: 'Warm', checkIn: true, mood: '', plan: null, done: [], eventSaved: false, lastRequest: '' });
+const urgentLanguage = /\b(?:kill myself|end my life|hurt myself|harm myself|want to die|can[’']t stay safe)\b/i;
+const classes = agenda.filter((item) => item.category === 'Class');
+const campusEvents = [...agenda.filter((item) => item.category === 'Campus event'), ...upcomingEvents];
+const initialState = () => ({
+  name: 'Nova', tone: 'Warm', checkIn: true, mood: '', plan: null, done: [], savedEvents: [], lastRequest: '',
+  hobbies: [], attendanceCheckIn: true, attendance: {}, acknowledgedAbsences: [],
+});
 const state = readState();
 const messages = [];
 let filter = 'all';
 let activeTab = '';
 let toastTimer;
+let replyPending = false;
+const localModel = ['http://127.0.0.1:8789', 'http://localhost:8789'].includes(location.origin);
+let companionLabel = localModel ? 'Connecting to local AI…' : 'Demo companion · scripted replies';
 
 function readState() {
-  try { return { ...initialState(), ...JSON.parse(localStorage.getItem(storageKey)) }; }
+  try {
+    const { eventSaved, ...previous } = JSON.parse(localStorage.getItem(storageKey)) || {};
+    return { ...initialState(), savedEvents: eventSaved ? ['makers'] : [], ...previous };
+  }
   catch { return initialState(); }
 }
 
@@ -49,7 +61,7 @@ function heading(title, description = '', kicker = '') {
 }
 
 function actionButton(label, action, id = '', style = 'btn secondary') {
-  return `<button type="button" class="${style}" data-action="${action}"${id ? ` data-id="${id}"` : ''}>${label}</button>`;
+  return `<button type="button" class="${style}" data-action="${action}"${id ? ` data-id="${escapeHtml(id)}"` : ''}>${label}</button>`;
 }
 
 function sectionHeading(title, extra = '') {
@@ -62,13 +74,80 @@ function row({ id, icon, tone = '', title, meta, status = '', action = 'details'
     ${status ? `<span class="badge ${tone}">${status}</span>` : ''}</button>`;
 }
 
+function attendanceStatus(item) {
+  return state.attendance[item.id] || item.status;
+}
+
+function scheduledItem(item) {
+  return [item.date, item.time, item.context].filter(Boolean).join(' · ');
+}
+
 function agendaRow(item) {
-  return row({ ...item, meta: `${item.time} · ${item.context}`, status: item.id === 'makers' && state.eventSaved ? 'Saved' : item.status });
+  if (item.category === 'Class') {
+    const status = attendanceStatus(item);
+    return row({ ...item, meta: scheduledItem(item), status, tone: status === 'Marked absent' ? 'rose' : 'lilac' });
+  }
+  return row({ ...item, meta: scheduledItem(item), status: state.savedEvents.includes(item.id) ? 'Saved' : item.status });
 }
 
 function assignmentRow(item) {
   const complete = state.done.includes(item.id);
   return row({ ...item, icon: complete ? '✓' : '▤', tone: complete ? 'mint' : 'lilac', meta: item.due, status: complete ? 'Done' : item.priority });
+}
+
+function normaliseInterest(value) {
+  return value.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
+}
+
+function parseHobbies(value) {
+  const seen = new Set();
+  const hobbies = [];
+  for (const part of value.split(/[,\n]+/)) {
+    const hobby = part.trim().replace(/[.!?]+$/, '');
+    const key = normaliseInterest(hobby);
+    if (!key || hobby.length > 36 || seen.has(key)) continue;
+    seen.add(key);
+    hobbies.push(hobby);
+    if (hobbies.length === 8) break;
+  }
+  return hobbies;
+}
+
+function eventMatches() {
+  return campusEvents.flatMap((event) => {
+    const interests = state.hobbies.filter((hobby) => {
+      const term = ` ${normaliseInterest(hobby)} `;
+      return event.hobbies.some((tag) => term.includes(` ${tag} `));
+    });
+    return interests.length ? [{ event, interests }] : [];
+  });
+}
+
+function interestsCard() {
+  const matches = eventMatches();
+  const description = state.hobbies.length
+    ? `Based on ${escapeHtml(state.hobbies.join(', '))}.`
+    : 'Save a hobby to get campus suggestions that fit.';
+  return `<section class="card">${sectionHeading('For your interests', actionButton(state.hobbies.length ? 'Edit hobbies' : 'Add hobbies', 'hobbies', '', 'text-link'))}
+    <p class="subtext">${description}</p>
+    ${matches.length ? `<div class="rows matching-events">${matches.map(({ event }) => agendaRow(event)).join('')}</div>` : ''}
+    ${state.hobbies.length && !matches.length ? `<div class="form-actions">${actionButton('Browse sample events', 'open-events', '', 'text-link')}</div>` : ''}
+  </section>`;
+}
+
+function missedClassNotice() {
+  if (!state.attendanceCheckIn) return '';
+  const missed = classes.find((item) => attendanceStatus(item) === 'Marked absent' && !state.acknowledgedAbsences.includes(item.id));
+  if (!missed) return '';
+  return `<section class="card absence-notice" aria-labelledby="missed-check-in">
+    <div class="absence-copy"><h2 id="missed-check-in">Missed-class check-in</h2>
+      <p>The sample register marked you absent for ${missed.title}. ${state.checkIn ? 'How are you doing?' : 'Your class recap is available when you’re ready.'}</p></div>
+    <div class="absence-actions">
+      ${state.checkIn ? actionButton('Check in', 'absence-check-in', missed.id, 'btn primary') : ''}
+      ${actionButton('Catch up', 'catch-up', missed.id)}
+      ${actionButton('Dismiss', 'dismiss-absence', missed.id, 'text-link')}
+    </div>
+  </section>`;
 }
 
 function today() {
@@ -81,13 +160,15 @@ function today() {
         ${actionButton('Reset my day', 'starter', 'reset', 'btn light')}</div>
       <div class="orb-stage" aria-hidden="true"><div class="orbit"></div><div class="orbit second"></div><span class="star one">✦</span><span class="star two">✧</span><span class="star three">✦</span><div class="orb"><i></i><i></i></div></div>
     </section>
+    ${missedClassNotice()}
     <div class="dashboard-grid">
       <div class="dashboard-side">
         ${state.plan ? `<section class="card">${sectionHeading('Your saved plan', actionButton('Review', 'saved-plan', '', 'text-link'))}<p class="subtext">${escapeHtml(state.plan[0].title)}</p></section>` : ''}
         <section class="card">${sectionHeading('Today’s schedule', '<a class="text-link" href="#school">View school</a>')}<div class="rows">${agenda.map(agendaRow).join('')}</div></section>
+        ${interestsCard()}
       </div>
       <div class="dashboard-side">
-        ${state.checkIn ? `<section class="card">${sectionHeading('How’s today feeling?')}<p class="subtext">${latest ? `Last check-in: ${latest.label}.` : 'Pick what feels closest. You can change it anytime.'}</p><div class="mood-grid">${moods.map((mood) => `<button type="button" class="mood" data-action="mood" data-id="${mood.id}" aria-pressed="${state.mood === mood.id}"><span aria-hidden="true">${mood.icon}</span>${mood.label}</button>`).join('')}</div></section>` : ''}
+        ${state.checkIn ? `<section class="card">${sectionHeading('How’s today feeling?')}<p class="subtext">${latest ? `Last check-in: ${latest.label}.` : 'Pick what feels closest. You can change it anytime.'}</p>${moodChoices()}</section>` : ''}
         <section class="card">${sectionHeading('Coming up')}<div class="rows">${pending.length ? pending.slice(0, 2).map(assignmentRow).join('') : '<p class="subtext">All sample assignments are marked complete.</p>'}</div></section>
       </div>
     </div>`;
@@ -98,23 +179,24 @@ function companion() {
       ${message.actions?.length ? `<div class="message-actions">${message.actions.map(([label, action, id]) => actionButton(label, action, id, 'chip')).join('')}</div>` : ''}`).join('');
   return `${heading('Companion', 'Ask about your day, make a plan, or talk through how school is going.')}
     <section class="card chat-card" aria-label="Companion chat">
-      <div class="chat-header">${brandIcon()}<div><strong>${escapeHtml(state.name)}</strong><p>Demo companion · scripted replies</p></div></div>
+      <div class="chat-header">${brandIcon()}<div><strong>${escapeHtml(state.name)}</strong><p id="companion-mode">${escapeHtml(companionLabel)}</p></div></div>
       <div class="messages" id="messages" role="log" aria-label="Conversation">
         ${renderedMessages || '<div class="bubble">Hey, Maya. I can help with your schedule, catch-up work or a rough day. What would you like to do?</div>'}
       </div>
-      <form class="composer" id="composer"><input id="chat-input" type="text" aria-label="Message your companion" placeholder="Ask about your day…" maxlength="300" required><button type="submit" class="btn primary">Send</button></form>
+      <form class="composer" id="composer"><input id="chat-input" type="text" aria-label="Message your companion" placeholder="Ask about your day…" maxlength="300" required${replyPending ? ' disabled' : ''}><button type="submit" class="btn primary"${replyPending ? ' disabled' : ''}>${replyPending ? 'Thinking…' : 'Send'}</button></form>
     </section>
-    <div class="quick-actions">${starters.map((starter) => actionButton(`${starter.icon} ${starter.label}`, 'starter', starter.id, 'chip')).join('')}</div>
-    <p class="chat-foot">Use the sample scenario. Your typed chat stays in this session.</p>`;
+    <div class="quick-actions">${starters.map((starter) => actionButton(`${starter.icon} ${starter.label}`, 'starter', starter.id, 'chip')).join('')}${actionButton('Remember a hobby', 'hobbies', '', 'chip')}</div>
+    <p class="chat-foot">${localModel ? 'Use the sample scenario. Typed chat is processed by the local model on this computer.' : 'Use the sample scenario. Your typed chat stays in this session.'}</p>`;
 }
 
 function school() {
   const filters = [['all', 'All'], ['classes', 'Classes'], ['work', 'Schoolwork'], ['events', 'Events']];
-  const filtered = filter === 'classes' ? agenda.filter((item) => item.category === 'Class') : filter === 'events' ? agenda.filter((item) => item.category === 'Campus event') : agenda;
+  const filtered = filter === 'classes' ? classes : filter === 'events' ? campusEvents : [...agenda, ...upcomingEvents];
+  const headingText = { all: 'Classes and campus events', events: 'Campus events', classes: 'Monday, 7 December' }[filter];
   return `${heading('School', 'Your sample timetable, assignments and campus events.')}
     <div class="quick-actions school-filters" aria-label="Filter school items">${filters.map(([id, label]) => `<button class="chip" type="button" data-action="filter" data-id="${id}" aria-pressed="${filter === id}">${label}</button>`).join('')}</div>
     <div class="school-grid">
-      ${filter !== 'work' ? `<section class="card">${sectionHeading(filter === 'events' ? 'Campus events' : 'Monday, 7 December')}<div class="rows">${filtered.map(agendaRow).join('')}</div></section>` : ''}
+      ${filter !== 'work' ? `<section class="card">${sectionHeading(headingText)}<div class="rows">${filtered.map(agendaRow).join('')}</div></section>` : ''}
       ${['all', 'work'].includes(filter) ? `<section class="card">${sectionHeading('Schoolwork')}<div class="rows">${assignments.map(assignmentRow).join('')}</div></section>` : ''}
     </div>`;
 }
@@ -126,11 +208,15 @@ function settings() {
         <label class="field">Companion name<input type="text" name="name" value="${escapeHtml(state.name)}" maxlength="25" required></label>
         <label class="field">Response style<select name="tone">${['Warm', 'Direct'].map((tone) => `<option${state.tone === tone ? ' selected' : ''}>${tone}</option>`).join('')}</select></label>
         <label class="field check-toggle"><input name="checkIn" type="checkbox"${state.checkIn ? ' checked' : ''}><span>Show a wellbeing check-in on Today</span></label>
+        <label class="field check-toggle"><input name="attendanceCheckIn" type="checkbox"${state.attendanceCheckIn ? ' checked' : ''}><span>Check in when a class is marked missed</span></label>
         <button class="btn primary" type="submit">Save preferences</button>
       </form>
     </section>
-    <section class="card settings-card" style="margin-top: 14px">${sectionHeading('Demo data')}
-      <p class="fine-print">The timetable, attendance and contacts are fictional. Preferences, the latest check-in and plan are stored on this device or browser.</p>
+    <section class="card settings-card">${sectionHeading('Companion memory')}
+      ${hobbyForm(state.hobbies)}
+    </section>
+    <section class="card settings-card">${sectionHeading('Demo data')}
+      <p class="fine-print">The timetable, attendance and contacts are fictional. Your hobbies, preferences, latest check-in and plan stay in this browser or app.</p>
       ${state.lastRequest ? `<p class="fine-print" style="margin-top: 8px">Last simulated handoff: ${escapeHtml(state.lastRequest)}.</p>` : ''}
       <div class="form-actions">${actionButton('Reset sample data', 'reset-demo', '', 'btn outline')}</div>
     </section>`;
@@ -159,40 +245,125 @@ function addMessage(text, actions = []) {
   if (messages.length > 50) messages.splice(0, 2);
 }
 
-function respond(message, intent = '') {
+function personalReply(message, intent) {
+  if (!intent && urgentLanguage.test(message)) return false;
+  const hobbyStatement = /^(?:please\s+)?(?:remember\s+(?:that\s+)?)?(?:I\s+(?:like|love|enjoy|play)|I[’']m\s+into|my\s+hobby\s+is|my\s+hobbies\s+are)\s+(.+)$/i.exec(message);
+  const proposed = !intent && hobbyStatement ? parseHobbies(hobbyStatement[1]) : [];
+  if (proposed.length) {
+    addMessage('I can use those interests to look for campus activities. Check what you’d like me to remember.', [['Review hobbies', 'hobbies', proposed.join(', ')]]);
+    return true;
+  }
+
+  const lower = message.toLowerCase();
+  const asksForMatches = /\b(event|events|club|clubs|activities)\b/.test(lower) && /\b(my hobbies|my interests|for me|i might like|what i like)\b/.test(lower);
+  if (intent !== 'interests' && (intent || !asksForMatches)) return false;
+  const matches = eventMatches();
+  if (!state.hobbies.length) {
+    addMessage('Tell me a hobby or two and I’ll look for matching campus activities.', [['Add hobbies', 'hobbies']]);
+  } else if (matches.length) {
+    addMessage(`Here are some sample campus activities that match your interests in ${state.hobbies.join(', ')}.`, matches.map(({ event }) => [event.title, 'details', event.id]));
+  } else {
+    addMessage(`I’ve saved ${state.hobbies.join(', ')}. You can look through the sample campus calendar while we wait for a match.`, [['Browse events', 'open-events'], ['Edit hobbies', 'hobbies']]);
+  }
+  return true;
+}
+
+async function respond(message, intent = '') {
+  if (replyPending) return;
   messages.push({ role: 'user', text: message });
+  if (personalReply(message, intent)) {
+    go('companion');
+    return;
+  }
+  if (!localModel || intent) {
+    replyFromIntent(message, intent);
+    go('companion');
+    return;
+  }
+  replyPending = true;
+  render();
+  const request = new AbortController();
+  const timeout = window.setTimeout(() => request.abort(), 20000);
+  try {
+    const response = await fetch('./api/companion', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ message, tone: state.tone }),
+      signal: request.signal,
+    });
+    if (!response.ok) throw new Error('Local AI unavailable');
+    const result = await response.json();
+    replyFromIntent(message, result.route, result.opening, result.minutes);
+  } catch {
+    replyFromIntent(message);
+    notify('Local AI was unavailable. A demo reply is shown.');
+  } finally {
+    window.clearTimeout(timeout);
+    replyPending = false;
+    if (activeTab === 'companion') render();
+  }
+}
+
+function replyFromIntent(message, intent = '', opening = '', minutes = null) {
   const query = message.toLowerCase();
   const warm = state.tone === 'Warm';
-  if (intent === 'reset' || /reset|overwhelm|too much|behind|45 min|\d+\s*(minutes?|mins?)|\d+\s*m\b/.test(query)) {
+  const matches = (route, pattern) => intent === route || (!intent && pattern.test(query));
+  if (matches('urgent', urgentLanguage)) {
+    addMessage('If you’re in immediate danger or might hurt yourself, contact local emergency services now or tell a trusted person nearby. They can help you get urgent support.', [['Reach someone', 'contacts']]);
+  } else if (matches('reset', /reset|overwhelm|too much|behind|45 min|\d+\s*(minutes?|mins?)|\d+\s*m\b/)) {
     const match = /\b(\d{1,3})\s*(?:minutes?|mins?|m)\b/.exec(query);
-    addMessage(`${warm ? 'Let’s make the next step smaller. ' : ''}Your lab prep is due tomorrow, and Design Studio starts at 14:00. We can make a plan for the time you have.`, [['Build a plan', 'plan', match ? match[1] : '45'], ['Review lab prep', 'details', 'prep'], ['Reach someone', 'contacts']]);
-  } else if (intent === 'missed' || /missed|absent|catch|attendance/.test(query)) {
-    addMessage('The sample register shows Engineering Lab marked absent. Lab 2 covered the stress–strain curve. Start by sketching one curve and writing one question for the tutor.', [['See lab details', 'details', 'lab'], ['Draft a message', 'draft', 'tutor']]);
-  } else if (intent === 'event' || /event|club|makers|campus/.test(query)) {
+    const lead = opening || (warm ? 'Let’s make the next step smaller.' : 'We can make a plan for the time you have.');
+    addMessage(`${lead} Your lab prep is due tomorrow, and Design Studio starts at 14:00.`, [['Build a plan', 'plan', String(minutes ?? match?.[1] ?? '45')], ['Review lab prep', 'details', 'prep'], ['Reach someone', 'contacts']]);
+  } else if (matches('missed', /missed|absent|catch|attendance/)) {
+    const missed = classes.find((item) => attendanceStatus(item) === 'Marked absent');
+    if (missed) reportCatchUp(missed);
+    else addMessage('Which class would you like to review?', classes.map((item) => [item.title, 'details', item.id]));
+  } else if (matches('event', /event|club|makers|campus/)) {
     addMessage('Makers Club open studio runs from 18:30 to 20:00 at the Innovation Hub. Design Studio starts at 14:00, and the sample schedule has no other evening class. You can drop in during the session.', [['Open event', 'details', 'makers'], ['Make time for it', 'plan', '45']]);
-  } else if (intent === 'person' || /support|adviser|advisor|counsell?or|tutor|friend|reach|someone/.test(query)) {
-    addMessage('Who would you prefer to talk to? You can review and edit the message before trying the demo handoff.', [['See support options', 'contacts'], ['Draft to a friend', 'draft', 'friend']]);
-  } else if (/rough|stress|struggl|anxious|tired|sad|exhaust|bad week/.test(query)) {
-    addMessage(warm ? 'I’m glad you said something. Would it help to make school feel more manageable, or is there someone you’d like to talk to?' : 'Choose a smaller plan or reach someone you trust.', [['Build a plan', 'plan', '20'], ['Reach someone', 'contacts']]);
-  } else if (/today|schedule|room|class|where|deadline|due|work|assignment|next/.test(query)) {
+  } else if (matches('person', /support|adviser|advisor|counsell?or|tutor|friend|reach|someone/)) {
+    addMessage(`${opening || 'Who would you prefer to talk to?'} You can review and edit the message before trying the demo handoff.`, [['See support options', 'contacts'], ['Draft to a friend', 'draft', 'friend']]);
+  } else if (matches('wellbeing', /rough|stress|struggl|anxious|tired|sad|exhaust|bad week/)) {
+    addMessage(`${opening || (warm ? 'I’m glad you said something.' : 'We can look at your options.')} Would you prefer a smaller plan or to reach someone you trust?`, [['Build a plan', 'plan', '20'], ['Reach someone', 'contacts']]);
+  } else if (matches('schoolwork', /deadline|due|assignment|homework/)) {
+    const task = assignments.find((item) => !state.done.includes(item.id));
+    addMessage(task ? `Your next open task is ${task.title}, due ${task.due}.` : 'All the sample assignments are marked complete.', task ? [['Open assignment', 'details', task.id]] : []);
+  } else if (matches('schedule', /today|schedule|room|class|where|work|next/)) {
     addMessage('Design Studio is at 14:00 in Studio 3. Bring your sketches. Lab 2 preparation is due tomorrow at 10:00.', [['See the schedule', 'open-school'], ['Open lab prep', 'details', 'prep']]);
   } else {
     addMessage('I can help with the sample schedule, a missed lab, or planning a difficult day. Which one would you like to try?', [['Reset my day', 'starter', 'reset'], ['Catch me up', 'starter', 'missed'], ['Reach someone', 'contacts']]);
   }
-  go('companion');
 }
 
-function saveMood(id) {
+function moodChoices(classId = '') {
+  const action = classId ? 'absence-mood' : 'mood';
+  return `<div class="mood-grid">${moods.map((mood) => `<button type="button" class="mood" data-action="${action}" data-id="${classId ? `${classId}:${mood.id}` : mood.id}" aria-pressed="${state.mood === mood.id}"><span aria-hidden="true">${mood.icon}</span>${mood.label}</button>`).join('')}</div>`;
+}
+
+function saveMood(id, classId = '') {
   const mood = moods.find((item) => item.id === id);
   if (!mood) return;
   state.mood = id;
+  if (classId) acknowledgeAbsence(classId);
   persist();
+  if (modal.open) modal.close();
   messages.push({ role: 'user', text: `I’m feeling ${mood.label.toLowerCase()} today.` });
   const rough = ['rough', 'stretched'].includes(id);
-  addMessage(rough ? 'Thanks for checking in. Would a smaller plan help, or would you prefer to talk to someone?' : 'Thanks for checking in. We can look at what’s next or make a little room in your day.', rough
+  const suggestions = rough
     ? [['Build a smaller plan', 'plan', '20'], ['Reach someone', 'contacts']]
-    : [['See my schedule', 'open-school'], ['Build a plan', 'plan', '45']]);
+    : [['See my schedule', 'open-school'], ['Build a plan', 'plan', '45']];
+  if (classId) suggestions.push(['Catch up on class', 'catch-up', classId]);
+  addMessage(rough ? 'Thanks for checking in. Would a smaller plan help, or would you prefer to talk to someone?' : 'Thanks for checking in. We can look at what’s next or make a little room in your day.', suggestions);
   go('companion');
+}
+
+function acknowledgeAbsence(id) {
+  if (!state.acknowledgedAbsences.includes(id)) state.acknowledgedAbsences.push(id);
+}
+
+function reportCatchUp(item) {
+  const absenceNote = attendanceStatus(item) === 'Marked absent' ? `The sample register marked you absent for ${item.title}. ` : '';
+  const followUp = item.id === 'lab' ? ['Draft a message', 'draft', 'tutor'] : ['Ask someone for help', 'contacts'];
+  addMessage(`${absenceNote}${item.catchUp}`, [['See class details', 'details', item.id], followUp]);
 }
 
 function showModal(title, body) {
@@ -201,15 +372,34 @@ function showModal(title, body) {
 }
 
 function showDetails(id) {
-  const event = agenda.find((item) => item.id === id);
+  const event = [...agenda, ...upcomingEvents].find((item) => item.id === id);
   const task = assignments.find((item) => item.id === id);
   const item = event || task;
   if (!item) return;
   let actions = '';
+  let attendance = '';
   if (id === 'lab') actions = actionButton('Draft to tutor', 'draft', 'tutor');
-  if (id === 'makers') actions = actionButton(state.eventSaved ? 'Remove from saved events' : 'Save campus event', 'event-save');
+  if (event?.category === 'Class') {
+    const status = attendanceStatus(item);
+    attendance = `<p class="fine-print">Sample attendance · ${status}</p>`;
+    actions += actionButton(status === 'Marked absent' ? 'Mark present in demo' : 'Simulate a missed class', 'attendance-toggle', id, 'btn outline');
+  }
+  if (event?.category === 'Campus event') actions = actionButton(state.savedEvents.includes(id) ? 'Remove from saved events' : 'Save campus event', 'event-save', id);
   if (task) actions = actionButton(state.done.includes(id) ? 'Mark as open' : 'Mark complete', 'complete', id, 'btn primary');
-  showModal(item.title, `<p class="fine-print">${event ? `${event.time} · ${event.context}` : task.due}</p><p>${item.detail}</p>${actions ? `<div class="form-actions">${actions}</div>` : ''}`);
+  showModal(item.title, `<p class="fine-print">${event ? scheduledItem(event) : task.due}</p>${attendance}<p>${item.detail}</p>${actions ? `<div class="form-actions">${actions}</div>` : ''}`);
+}
+
+function hobbyForm(hobbies) {
+  return `<form id="hobby-form">
+    <label class="field">Hobbies<textarea name="hobbies" maxlength="300" rows="2" placeholder="For example, sketching, badminton, music">${escapeHtml(hobbies.join(', '))}</textarea>
+      <small>Separate hobbies with commas. You can edit or clear them anytime.</small></label>
+    <button class="btn primary" type="submit">Save hobbies</button>
+  </form>`;
+}
+
+function showHobbies(proposed = '') {
+  const hobbies = parseHobbies([...state.hobbies, proposed].join(', '));
+  showModal('Remember hobbies', `<p>Keep the hobbies you’d like your companion to use for campus suggestions. They stay in this browser or app.</p>${hobbyForm(hobbies)}`);
 }
 
 function planFor(minutes) {
@@ -251,13 +441,43 @@ const actions = {
   contacts: showContacts,
   draft: showDraft,
   plan: showPlan,
+  hobbies: showHobbies,
+  'absence-check-in'(id) {
+    const item = classes.find((record) => record.id === id);
+    if (item) showModal('How are you doing?', `<p>Take a moment after missing ${item.title}. Pick what feels closest.</p>${moodChoices(id)}`);
+  },
+  'absence-mood'(value) {
+    const [classId, moodId] = value.split(':');
+    saveMood(moodId, classId);
+  },
+  'dismiss-absence'(id) { acknowledgeAbsence(id); persist(); render(); },
+  'catch-up'(id) {
+    const item = classes.find((record) => record.id === id);
+    if (!item) return;
+    acknowledgeAbsence(id);
+    persist();
+    messages.push({ role: 'user', text: `Help me catch up on ${item.title.toLowerCase()}.` });
+    reportCatchUp(item);
+    go('companion');
+  },
+  'attendance-toggle'(id) {
+    const item = classes.find((record) => record.id === id);
+    if (!item) return;
+    const absent = attendanceStatus(item) !== 'Marked absent';
+    state.attendance[id] = absent ? 'Marked absent' : 'Present';
+    state.acknowledgedAbsences = state.acknowledgedAbsences.filter((checked) => checked !== id);
+    persist(); render(); showDetails(id);
+    notify(absent ? 'Sample class marked missed. Review it on Today.' : 'Sample attendance marked present.');
+  },
   'saved-plan'() { showPlan('', true); },
   'save-plan'(id) { state.plan = planFor(id); persist(); modal.close(); notify('Plan saved. Find it on Today.'); },
   'open-school'() { filter = 'all'; go('school'); },
-  'event-save'() {
-    state.eventSaved = !state.eventSaved;
-    persist(); render(); showDetails('makers');
-    notify(state.eventSaved ? 'Campus event saved.' : 'Campus event removed from saved events.');
+  'open-events'() { filter = 'events'; go('school'); },
+  'event-save'(id) {
+    const saved = state.savedEvents.includes(id);
+    state.savedEvents = saved ? state.savedEvents.filter((item) => item !== id) : [...state.savedEvents, id];
+    persist(); render(); showDetails(id);
+    notify(saved ? 'Campus event removed from saved events.' : 'Campus event saved.');
   },
   complete(id) {
     state.done = state.done.includes(id) ? state.done.filter((item) => item !== id) : [...state.done, id];
@@ -265,7 +485,7 @@ const actions = {
     notify(state.done.includes(id) ? 'Assignment marked complete.' : 'Assignment marked open.');
   },
   'reset-demo'() {
-    showModal('Reset sample data?', `<p>This clears your saved plan, preferences, check-in and demo activity on this device.</p><div class="form-actions">${actionButton('Reset sample data', 'confirm-reset', '', 'btn primary')}</div>`);
+    showModal('Reset sample data?', `<p>This clears your hobbies, saved plan, preferences, check-in and demo activity on this device.</p><div class="form-actions">${actionButton('Reset sample data', 'confirm-reset', '', 'btn primary')}</div>`);
   },
   'confirm-reset'() {
     Object.assign(state, initialState());
@@ -286,21 +506,32 @@ document.addEventListener('click', (event) => {
 
 document.addEventListener('submit', (event) => {
   const form = event.target;
-  if (!['composer', 'preferences', 'request-form'].includes(form.id)) return;
+  if (!['composer', 'preferences', 'request-form', 'hobby-form'].includes(form.id)) return;
   event.preventDefault();
   if (form.id === 'composer') {
     const field = form.querySelector('input');
     const message = field.value.trim();
     if (message) {
-      respond(message);
-      document.querySelector('#chat-input')?.focus({ preventScroll: true });
+      respond(message).then(() => document.querySelector('#chat-input')?.focus({ preventScroll: true }));
     }
   } else if (form.id === 'preferences') {
     const data = new FormData(form);
     state.name = data.get('name').trim() || 'Nova';
     state.tone = data.get('tone');
     state.checkIn = data.has('checkIn');
+    state.attendanceCheckIn = data.has('attendanceCheckIn');
     persist(); render(); notify('Preferences saved.');
+  } else if (form.id === 'hobby-form') {
+    const field = form.elements.namedItem('hobbies');
+    const hobbies = parseHobbies(field.value);
+    if (field.value.trim() && !hobbies.length) {
+      field.focus(); notify('Use short names for hobbies, separated by commas.'); return;
+    }
+    state.hobbies = hobbies;
+    persist();
+    if (modal.open) modal.close();
+    render();
+    notify(hobbies.length ? 'Hobbies saved.' : 'Saved hobbies cleared.');
   } else {
     const draft = form.elements.namedItem('draft');
     if (!draft.value.trim()) { draft.focus(); notify('Write a message to continue.'); return; }
@@ -311,6 +542,17 @@ document.addEventListener('submit', (event) => {
 
 window.addEventListener('hashchange', render);
 render();
+
+if (localModel) {
+  fetch('./api/health')
+    .then((response) => response.ok ? response.json() : Promise.reject())
+    .then((data) => { companionLabel = data.label; })
+    .catch(() => { companionLabel = 'Local AI unavailable · scripted replies'; })
+    .finally(() => {
+      const label = document.querySelector('#companion-mode');
+      if (label) label.textContent = companionLabel;
+    });
+}
 
 if ('serviceWorker' in navigator && location.protocol === 'https:' && location.hostname !== 'appassets.androidplatform.net') {
   navigator.serviceWorker.register('./sw.js').catch(() => {});
