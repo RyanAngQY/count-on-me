@@ -1,4 +1,4 @@
-import { agenda, assignments, contacts, moods, starters, upcomingEvents } from './school.js';
+import { agenda, assignments, contacts, moods, starters, timetable, upcomingEvents } from './school.js';
 
 const view = document.querySelector('#view');
 const modal = document.querySelector('#modal');
@@ -8,7 +8,7 @@ const toast = document.querySelector('#toast');
 const storageKey = 'count-on-me-demo-v1';
 const tabs = ['today', 'companion', 'school', 'settings'];
 const urgentLanguage = /\b(?:kill myself|end my life|hurt myself|harm myself|want to die|can[’']t stay safe)\b/i;
-const classes = agenda.filter((item) => item.category === 'Class');
+const classes = timetable[0].lessons;
 const campusEvents = [...agenda.filter((item) => item.category === 'Campus event'), ...upcomingEvents];
 const initialState = () => ({
   name: 'Nova', tone: 'Warm', checkIn: true, mood: '', plan: null, done: [], savedEvents: [], lastRequest: '',
@@ -16,7 +16,8 @@ const initialState = () => ({
 });
 const state = readState();
 const messages = [];
-let filter = 'all';
+let filter = 'timetable';
+let timetableDay = 0;
 let activeTab = '';
 let toastTimer;
 let replyPending = false;
@@ -69,9 +70,9 @@ function sectionHeading(title, extra = '') {
 }
 
 function row({ id, icon, tone = '', title, meta, status = '', action = 'details' }) {
-  return `<button type="button" class="row" data-action="${action}" data-id="${id}">
-    <span class="row-icon ${tone}" aria-hidden="true">${icon}</span><span class="row-copy"><span class="row-title">${title}</span><span class="row-meta">${meta}</span></span>
-    ${status ? `<span class="badge ${tone}">${status}</span>` : ''}</button>`;
+  const content = `<span class="row-icon ${tone}" aria-hidden="true">${icon}</span><span class="row-copy"><span class="row-title">${title}</span><span class="row-meta">${meta}</span></span>
+    ${status ? `<span class="badge ${tone}">${status}</span>` : ''}`;
+  return action ? `<button type="button" class="row" data-action="${action}" data-id="${id}">${content}</button>` : `<div class="row">${content}</div>`;
 }
 
 function attendanceStatus(item) {
@@ -79,7 +80,8 @@ function attendanceStatus(item) {
 }
 
 function scheduledItem(item) {
-  return [item.date, item.time, item.context].filter(Boolean).join(' · ');
+  const time = item.end ? `${item.time}–${item.end}` : item.time;
+  return [item.date, time, item.context].filter(Boolean).join(' · ');
 }
 
 function agendaRow(item) {
@@ -164,7 +166,7 @@ function today() {
     <div class="dashboard-grid">
       <div class="dashboard-side">
         ${state.plan ? `<section class="card">${sectionHeading('Your saved plan', actionButton('Review', 'saved-plan', '', 'text-link'))}<p class="subtext">${escapeHtml(state.plan[0].title)}</p></section>` : ''}
-        <section class="card">${sectionHeading('Today’s schedule', '<a class="text-link" href="#school">View school</a>')}<div class="rows">${agenda.map(agendaRow).join('')}</div></section>
+        <section class="card">${sectionHeading('Today’s schedule', actionButton('View timetable', 'open-timetable', '0', 'text-link'))}<div class="rows">${agenda.map(agendaRow).join('')}</div></section>
         ${interestsCard()}
       </div>
       <div class="dashboard-side">
@@ -189,16 +191,30 @@ function companion() {
     <p class="chat-foot">${localModel ? 'Use the sample scenario. Typed chat is processed by the local model on this computer.' : 'Use the sample scenario. Your typed chat stays in this session.'}</p>`;
 }
 
+function timetableView() {
+  const selected = timetable[timetableDay];
+  const days = timetable.map(({ day, date }, index) => `<button type="button" class="timetable-day" data-action="timetable-day" data-id="${index}" aria-label="${day} ${date}" aria-pressed="${timetableDay === index}"><strong>${day.slice(0, 3)}</strong><span>${date}</span></button>`).join('');
+  const lessons = selected.lessons.map((lesson) => lesson.id
+    ? agendaRow(lesson)
+    : row({ ...lesson, meta: scheduledItem(lesson), icon: '◇', tone: 'lilac', action: '' }));
+  return `<section class="card timetable-card" aria-labelledby="weekly-timetable">
+    <div class="section-heading"><h2 id="weekly-timetable">Sample weekly timetable</h2><span class="fine-print">7–11 December</span></div>
+    <div class="timetable-days" role="group" aria-label="Choose timetable day">${days}</div>
+    <h3 class="timetable-date">${selected.day}, ${selected.date}</h3>
+    <div class="rows">${lessons.join('')}</div>
+  </section>`;
+}
+
 function school() {
-  const filters = [['all', 'All'], ['classes', 'Classes'], ['work', 'Schoolwork'], ['events', 'Events']];
+  const filters = [['timetable', 'Timetable'], ['all', 'All'], ['classes', 'Classes'], ['work', 'Schoolwork'], ['events', 'Events']];
   const filtered = filter === 'classes' ? classes : filter === 'events' ? campusEvents : [...agenda, ...upcomingEvents];
   const headingText = { all: 'Classes and campus events', events: 'Campus events', classes: 'Monday, 7 December' }[filter];
   return `${heading('School', 'Your sample timetable, assignments and campus events.')}
     <div class="quick-actions school-filters" aria-label="Filter school items">${filters.map(([id, label]) => `<button class="chip" type="button" data-action="filter" data-id="${id}" aria-pressed="${filter === id}">${label}</button>`).join('')}</div>
-    <div class="school-grid">
+    ${filter === 'timetable' ? timetableView() : `<div class="school-grid">
       ${filter !== 'work' ? `<section class="card">${sectionHeading(headingText)}<div class="rows">${filtered.map(agendaRow).join('')}</div></section>` : ''}
       ${['all', 'work'].includes(filter) ? `<section class="card">${sectionHeading('Schoolwork')}<div class="rows">${assignments.map(assignmentRow).join('')}</div></section>` : ''}
-    </div>`;
+    </div>`}`;
 }
 
 function settings() {
@@ -307,6 +323,8 @@ async function respond(message, intent = '') {
 function replyFromIntent(message, intent = '', opening = '', minutes = null) {
   const query = message.toLowerCase();
   const warm = state.tone === 'Warm';
+  const weekday = timetable.findIndex(({ day }) => new RegExp(`\\b(?:${day}|${day.slice(0, 3)})\\b`, 'i').test(query));
+  const asksAboutWeekday = !intent && weekday >= 0 && /\b(what|when|where|class|classes|lesson|lessons)\b/.test(query);
   const matches = (route, pattern) => intent === route || (!intent && pattern.test(query));
   if (matches('urgent', urgentLanguage)) {
     addMessage('If you’re in immediate danger or might hurt yourself, contact local emergency services now or tell a trusted person nearby. They can help you get urgent support.', [['Reach someone', 'contacts']]);
@@ -327,8 +345,15 @@ function replyFromIntent(message, intent = '', opening = '', minutes = null) {
   } else if (matches('schoolwork', /deadline|due|assignment|homework/)) {
     const task = assignments.find((item) => !state.done.includes(item.id));
     addMessage(task ? `Your next open task is ${task.title}, due ${task.due}.` : 'All the sample assignments are marked complete.', task ? [['Open assignment', 'details', task.id]] : []);
-  } else if (matches('schedule', /today|schedule|room|class|where|work|next/)) {
-    addMessage('Design Studio is at 14:00 in Studio 3. Bring your sketches. Lab 2 preparation is due tomorrow at 10:00.', [['See the schedule', 'open-school'], ['Open lab prep', 'details', 'prep']]);
+  } else if (asksAboutWeekday || matches('schedule', /today|schedule|timetable|room|class|where|work|next/)) {
+    if (weekday >= 0 || /timetable|tomorrow/.test(query)) {
+      const index = weekday >= 0 ? weekday : /tomorrow/.test(query) ? 1 : 0;
+      const day = timetable[index];
+      const lessons = day.lessons.map((lesson) => `${lesson.title} · ${scheduledItem(lesson)}`).join('\n');
+      addMessage(`Your sample timetable for ${day.day}, ${day.date}\n${lessons}`, [['Open timetable', 'open-timetable', String(index)]]);
+    } else {
+      addMessage('Design Studio is at 14:00 in Studio 3. Bring your sketches. Lab 2 preparation is due tomorrow at 10:00.', [['Open timetable', 'open-timetable', '0'], ['Open lab prep', 'details', 'prep']]);
+    }
   } else {
     addMessage('I can help with the sample schedule, a missed lab, or planning a difficult day. Which one would you like to try?', [['Reset my day', 'starter', 'reset'], ['Catch me up', 'starter', 'missed'], ['Reach someone', 'contacts']]);
   }
@@ -472,6 +497,12 @@ const actions = {
   'saved-plan'() { showPlan('', true); },
   'save-plan'(id) { state.plan = planFor(id); persist(); modal.close(); notify('Plan saved. Find it on Today.'); },
   'open-school'() { filter = 'all'; go('school'); },
+  'open-timetable'(id) { timetableDay = Number(id) || 0; filter = 'timetable'; go('school'); },
+  'timetable-day'(id) {
+    timetableDay = Number(id);
+    render();
+    view.querySelector('.timetable-day[aria-pressed="true"]')?.focus({ preventScroll: true });
+  },
   'open-events'() { filter = 'events'; go('school'); },
   'event-save'(id) {
     const saved = state.savedEvents.includes(id);
@@ -490,7 +521,8 @@ const actions = {
   'confirm-reset'() {
     Object.assign(state, initialState());
     messages.length = 0;
-    filter = 'all';
+    filter = 'timetable';
+    timetableDay = 0;
     persist(); modal.close(); go('today'); notify('Sample data reset.');
   },
 };

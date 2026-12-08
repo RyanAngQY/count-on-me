@@ -1,7 +1,27 @@
 export const agenda = [
-  { id: 'lab', time: '09:00', title: 'Engineering lab', context: 'Lab 2 · Materials testing', category: 'Class', status: 'Marked absent', icon: '⌁', tone: 'rose', detail: 'The lab covered the stress–strain graph and what to record during a materials test.', catchUp: 'Start by sketching a stress–strain curve and writing one question for your tutor.' },
-  { id: 'studio', time: '14:00', title: 'Design studio', context: 'Studio 3 · Bring your sketches', category: 'Class', status: 'Today', icon: '◇', tone: 'lilac', detail: 'Bring two concept sketches. The first 20 minutes are set aside for peer feedback.', catchUp: 'Choose two concept sketches and ask a teammate what feedback the group discussed.' },
+  { id: 'lab', time: '09:00', end: '11:00', title: 'Engineering lab', context: 'Lab 2 · Materials testing', category: 'Class', status: 'Marked absent', icon: '⌁', tone: 'rose', detail: 'The lab covered the stress–strain graph and what to record during a materials test.', catchUp: 'Start by sketching a stress–strain curve and writing one question for your tutor.' },
+  { id: 'studio', time: '14:00', end: '16:00', title: 'Design studio', context: 'Studio 3 · Bring your sketches', category: 'Class', status: 'Today', icon: '◇', tone: 'lilac', detail: 'Bring two concept sketches. The first 20 minutes are set aside for peer feedback.', catchUp: 'Choose two concept sketches and ask a teammate what feedback the group discussed.' },
   { id: 'makers', time: '18:30', title: 'Makers Club open studio', context: 'Innovation Hub · 18:30–20:00', category: 'Campus event', status: 'Drop in', icon: '✦', tone: 'mint', hobbies: ['making', 'building', 'crafts', 'design', 'robotics', 'engineering', 'coding', 'programming', '3d printing'], detail: 'Try a small build or watch a demo. Drop in any time between 18:30 and 20:00. The Innovation Hub is next to Studio 3 in this sample campus.' },
+];
+
+export const timetable = [
+  { day: 'Monday', date: '7 Dec', lessons: agenda.filter((item) => item.category === 'Class') },
+  { day: 'Tuesday', date: '8 Dec', lessons: [
+    { time: '09:30', end: '10:30', title: 'Engineering mathematics', context: 'Lecture Hall 1', status: 'Lecture' },
+    { time: '13:00', end: '14:30', title: 'Academic writing', context: 'Seminar Room 4', status: 'Seminar' },
+  ] },
+  { day: 'Wednesday', date: '9 Dec', lessons: [
+    { time: '10:00', end: '11:30', title: 'Computing fundamentals', context: 'Computer Lab 1', status: 'Lab' },
+    { time: '14:00', end: '15:00', title: 'Materials science', context: 'Lecture Hall 2', status: 'Lecture' },
+  ] },
+  { day: 'Thursday', date: '10 Dec', lessons: [
+    { time: '09:00', end: '10:30', title: 'Design studio', context: 'Studio 3', status: 'Studio' },
+    { time: '12:30', end: '13:30', title: 'Engineering mathematics', context: 'Tutorial Room 2', status: 'Tutorial' },
+  ] },
+  { day: 'Friday', date: '11 Dec', lessons: [
+    { time: '10:00', end: '11:00', title: 'Computing fundamentals', context: 'Lecture Hall 1', status: 'Lecture' },
+    { time: '13:00', end: '14:00', title: 'Project consultation', context: 'Studio 3', status: 'Consultation' },
+  ] },
 ];
 
 export const upcomingEvents = [
@@ -26,6 +46,7 @@ export const moods = [
 
 export const starters = [
   { id: 'reset', label: 'Reset my day', icon: '✦' },
+  { id: 'schedule', label: 'View my timetable', icon: '▦' },
   { id: 'missed', label: 'Catch me up', icon: '↻' },
   { id: 'event', label: 'Can I make the club event?', icon: '◇' },
   { id: 'interests', label: 'Events for my hobbies', icon: '✧' },
