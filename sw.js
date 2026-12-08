@@ -1,4 +1,4 @@
-const cacheName = 'count-on-me-v3';
+const cacheName = 'count-on-me-v5';
 const appFiles = ['./', './index.html', './app.css', './app.js', './school.js', './manifest.webmanifest', './icon.png', './icon-large.png'];
 
 self.addEventListener('install', (event) => {

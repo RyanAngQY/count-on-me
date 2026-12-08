@@ -1,0 +1,37 @@
+{
+  "firstShard": "count-on-me-web-00001-of-00008.gguf",
+  "bytes": 356594208,
+  "template": "<|im_start|>system\n__SYSTEM__<|im_end|>\n<|im_start|>user\n__MESSAGE__<|im_end|>\n<|im_start|>assistant\n<think>\n\n</think>\n\n",
+  "choiceIds": [
+    32,
+    33,
+    34,
+    35,
+    36,
+    37,
+    38,
+    39
+  ],
+  "routePrompt": "Choose the single action that best matches the student request. Reply with one letter.\nA: class times, rooms, or what is on the timetable\nB: assignments, due dates, or what is due\nC: absence, attendance, or a recap of a missed class\nD: campus events, a club meeting, or attending an open studio\nE: a plan, time available, a smaller first task, or balancing commitments\nF: asking someone for support, reaching staff, or drafting a message\nG: how the student feels or an invitation to listen\nH: a greeting, help discovering features, or something outside campus support",
+  "supportPrompt": "Choose the best kind of non-clinical support for this student. Reply with one letter.\nA: wants to vent, be heard, or avoid advice\nB: discloses exhaustion, stress, worry, or feeling overwhelmed\nC: self-criticism, shame, fear of judgment, or perfectionism\nD: feels lonely, excluded, or out of place\nE: wants emotional support but hesitates to reach out, or asks how to talk about feelings\nF: asks how to check in on or include someone who is struggling\nG: explicitly asks for a small emotional coping step, not a class or study plan\nH: grief or distress about losing a relationship, loved one, or pet",
+  "routes": [
+    "schedule",
+    "schoolwork",
+    "missed",
+    "event",
+    "reset",
+    "person",
+    "wellbeing",
+    "other"
+  ],
+  "supportStyles": [
+    "listen",
+    "overload",
+    "pressure",
+    "belonging",
+    "reach",
+    "peer",
+    "step",
+    "loss"
+  ]
+}

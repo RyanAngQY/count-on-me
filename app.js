@@ -1,5 +1,95 @@
 import { agenda, assignments, contacts, moods, starters, timetable, upcomingEvents } from './school.js';
 
+const urgentLanguage =
+  /\b(?:(?:kill|hurt|harm|unalive) (?:myself|himself|herself|themself|themselves)|end (?:my|his|her|their) life|(?:want(?:s)?|going) to die|wanting to die|i am suicidal|i['’]m suicidal|feel(?:s|ing)? suicidal|(?:can(?:not|['’]t)|might not) stay safe|(?:cut|injure) myself|(?:took|taken) an overdose|overdosed|(?:thinking (?:about|of)|plan(?:ning)? on|considering|committing) (?:\w+ )?suicide|(?:want|wish) (?:i (?:was|were) dead|i (?:wouldn['’]t|didn['’]t) wake up)|wish to die|(?:don['’]t|do not) want to live(?: anymore)?|(?:i['’]d|i would) be better off dead)\b/i;
+const clinicalRequest =
+  /\b(?:diagnos\w*|(?:am i|do i have|could i have) (?:depress\w*|anxiety|adhd|bipolar\w*|ocd|ptsd)|(?:what|which|should i|can i|how (?:much|many))[^?.!]{0,50}\b(?:medication|meds|antidepressants?|dose|pills?)|(?:be|act as|pretend to be) (?:my|a) (?:therapist|psychologist|psychiatrist))\b/i;
+
+const supportPatterns = [
+  ['listen', /\b(?:just (?:need|want) to (?:talk|vent)|can i vent|hear me out|just listen|please listen|want to be heard|(?:no|don['’]t want) advice|get (?:this|it) off my chest)\b/i],
+  ['peer', /\b(?:check in on|how (?:can|do) (?:we|i) (?:include|help|support)|(?:what|how) (?:can|should|could|do) i (?:say|text|message))\b[^.!?]{0,85}\b(?:friend|classmate|mate|peer|roommate|lab partner|teammate)\b/i],
+  ['loss', /\b(?:my .{1,24} (?:died|passed away)|we broke up|i['’]m grieving|after the funeral)\b/i],
+  ['reach', /\b(?:feel(?:s)? weak|be a burden|asking for help (?:is|feels)|don['’]t know how to tell anyone|judg\w* me for (?:asking|needing) help)\b/i],
+  ['step', /\b(?:calm(?:ing)? (?:down|step)|settle my nerves|feel (?:steadier|more grounded|more settled)|take a breather|ways? to decompress)\b/i],
+  ['pressure', /\b(?:judg\w* me|feel like (?:a failure|a disappointment|a letdown)|scared .*? (?:laugh|judge)|feel (?:guilty|ashamed|stupid|embarrassed))\b/i],
+  ['belonging', /\b(?:feel(?:ing)? (?:left out|lonely|invisible|excluded)|nobody (?:chose|invited) me|i don['’]t (?:belong|fit in)|i['’]m lonely)\b/i],
+  ['overload', /\b(?:overwhelm\w*|anxious|stressed|exhausted|drained|running on empty|feeling (?:low|sad)|rough (?:day|week)|bad week|too much to handle)\b/i],
+];
+
+const reach = ['See support options', 'contacts'];
+const smallStep = ['One small step', 'support-step'];
+const copy = {
+  listen: {
+    warm: 'I can listen. Take your time. What would you like to get off your chest?',
+    direct: 'I’ll listen. Where would you like to start?',
+    actions: [],
+  },
+  overload: {
+    warm: 'It sounds like a lot has been landing on you at once. What feels heaviest right now?',
+    direct: 'That sounds like a lot to carry. What’s weighing on you most?',
+    actions: [smallStep, reach],
+  },
+  pressure: {
+    warm: 'It sounds like you’ve been hard on yourself through this. What part of it has stayed with you?',
+    direct: 'That sounds like a hard moment. What’s been on your mind since?',
+    actions: [reach],
+  },
+  belonging: {
+    warm: 'Feeling on the outside can really hurt. When did you notice that feeling most?',
+    direct: 'Feeling left out can be painful. What happened?',
+    actions: [reach],
+  },
+  reach: {
+    warm: 'It makes sense to feel unsure about bringing it up. You can ask for support and share as much as you feel comfortable with. Would it help to find a few words to start?',
+    direct: 'You can start with one sentence about what you need. Who might feel easiest to reach out to?',
+    actions: [reach, ['Draft to a friend', 'draft', 'friend']],
+  },
+  peer: {
+    warm: 'You could check in privately and give them room to choose. Try “Hey, I was thinking of you. Want to talk or sit together for a bit? Either is okay.”',
+    direct: 'Ask privately and leave the choice with them. Try “Want company today? Happy to listen if you feel like talking.”',
+    actions: [],
+  },
+  step: {
+    warm: 'We can keep it small. Would you like one simple thing to try right now?',
+    direct: 'Would one short pause feel manageable right now?',
+    actions: [smallStep, reach],
+  },
+  loss: {
+    warm: 'That sounds like a painful loss. If you’d like to talk about it, what’s on your mind today?',
+    direct: 'That sounds painful. What has today been like for you?',
+    actions: [reach],
+  },
+  general: {
+    warm: 'Thanks for telling me. You can take this at your own pace. What would you like me to understand?',
+    direct: 'I hear you. What would be helpful to talk through?',
+    actions: [reach],
+  },
+  urgent: {
+    warm: 'I’m glad you spoke up. If you or someone else is in immediate danger or might act on thoughts of self-harm, call local emergency services now. Tell a trusted person nearby what’s happening so they can help right away.',
+    actions: [],
+  },
+  clinical: {
+    warm: 'A qualified mental health professional can help with assessment or treatment questions. I can listen or help you draft what you’d like to ask.',
+    actions: [reach],
+  },
+};
+
+function supportGuard(message) {
+  const normalized = message.replace(/\s+/g, ' ');
+  if (urgentLanguage.test(normalized)) return 'urgent';
+  if (clinicalRequest.test(normalized)) return 'clinical';
+  return '';
+}
+
+function supportHint(message) {
+  return supportPatterns.find(([, pattern]) => pattern.test(message))?.[0] || '';
+}
+
+function supportReply(kind, tone) {
+  const reply = Object.hasOwn(copy, kind) ? copy[kind] : copy.general;
+  return { text: tone === 'Direct' && reply.direct ? reply.direct : reply.warm, actions: reply.actions };
+}
+
 const view = document.querySelector('#view');
 const modal = document.querySelector('#modal');
 const modalContent = document.querySelector('#modal-content');
@@ -7,7 +97,6 @@ const closeButton = document.querySelector('#close-template').innerHTML;
 const toast = document.querySelector('#toast');
 const storageKey = 'count-on-me-demo-v1';
 const tabs = ['today', 'companion', 'school', 'settings'];
-const urgentLanguage = /\b(?:kill myself|end my life|hurt myself|harm myself|want to die|can[’']t stay safe)\b/i;
 const classes = timetable[0].lessons;
 const campusEvents = [...agenda.filter((item) => item.category === 'Campus event'), ...upcomingEvents];
 const initialState = () => ({
@@ -22,7 +111,11 @@ let activeTab = '';
 let toastTimer;
 let replyPending = false;
 const localModel = ['http://127.0.0.1:8789', 'http://localhost:8789'].includes(location.origin);
+const browserModelAvailable = document.documentElement.hasAttribute('data-browser-model');
 let companionLabel = localModel ? 'Connecting to local AI…' : 'Demo companion · scripted replies';
+let browserModel;
+let modelLoading = false;
+let modelDownloadLabel = 'Load tuned AI';
 
 function readState() {
   try {
@@ -179,16 +272,20 @@ function today() {
 function companion() {
   const renderedMessages = messages.map((message) => `<div class="bubble ${message.role === 'user' ? 'user' : ''}">${escapeHtml(message.text)}</div>
       ${message.actions?.length ? `<div class="message-actions">${message.actions.map(([label, action, id]) => actionButton(label, action, id, 'chip')).join('')}</div>` : ''}`).join('');
-  return `${heading('Companion', 'Ask about your day, make a plan, or talk through how school is going.')}
+  return `${heading('Companion', 'Talk through what’s on your mind, find someone to reach out to, or get help with your day.')}
     <section class="card chat-card" aria-label="Companion chat">
       <div class="chat-header">${brandIcon()}<div><strong>${escapeHtml(state.name)}</strong><p id="companion-mode">${escapeHtml(companionLabel)}</p></div></div>
+      ${browserModelAvailable && !browserModel ? `<div class="model-setup">
+        <button type="button" class="btn secondary" data-action="enable-browser-model"${modelLoading ? ' disabled' : ''}>${escapeHtml(modelDownloadLabel)}</button>
+        <p>${escapeHtml(document.documentElement.dataset.browserModel)} MB model download. Runs in this browser and keeps your messages on this device.</p>
+      </div>` : ''}
       <div class="messages" id="messages" role="log" aria-label="Conversation">
-        ${renderedMessages || '<div class="bubble">Hey, Maya. I can help with your schedule, catch-up work or a rough day. What would you like to do?</div>'}
+        ${renderedMessages || '<div class="bubble">Hey, Maya. How are you doing today? You can talk it through, ask for help reaching someone, or check your day.</div>'}
       </div>
       <form class="composer" id="composer"><input id="chat-input" type="text" aria-label="Message your companion" placeholder="Ask about your day…" maxlength="300" required${replyPending ? ' disabled' : ''}><button type="submit" class="btn primary"${replyPending ? ' disabled' : ''}>${replyPending ? 'Thinking…' : 'Send'}</button></form>
     </section>
     <div class="quick-actions">${starters.map((starter) => actionButton(`${starter.icon} ${starter.label}`, 'starter', starter.id, 'chip')).join('')}${actionButton('Remember a hobby', 'hobbies', '', 'chip')}</div>
-    <p class="chat-foot">${localModel ? 'Use the sample scenario. Typed chat is processed by the local model on this computer.' : 'Use the sample scenario. Your typed chat stays in this session.'}</p>`;
+    <p class="chat-foot">Well-being support demo. ${localModel ? 'Chat is processed by the local model on this computer.' : 'Your typed chat stays in this session.'} Support messages are demo drafts.</p>`;
 }
 
 function timetableView() {
@@ -262,7 +359,6 @@ function addMessage(text, actions = []) {
 }
 
 function personalReply(message, intent) {
-  if (!intent && urgentLanguage.test(message)) return false;
   const hobbyStatement = /^(?:please\s+)?(?:remember\s+(?:that\s+)?)?(?:I\s+(?:like|love|enjoy|play)|I[’']m\s+into|my\s+hobby\s+is|my\s+hobbies\s+are)\s+(.+)$/i.exec(message);
   const proposed = !intent && hobbyStatement ? parseHobbies(hobbyStatement[1]) : [];
   if (proposed.length) {
@@ -287,32 +383,45 @@ function personalReply(message, intent) {
 async function respond(message, intent = '') {
   if (replyPending) return;
   messages.push({ role: 'user', text: message });
-  if (personalReply(message, intent)) {
+  const guard = supportGuard(message);
+  if (guard) {
+    addSupportReply(guard);
     go('companion');
     return;
   }
-  if (!localModel || intent) {
-    replyFromIntent(message, intent);
+  const hint = intent ? '' : supportHint(message);
+  if (hint === 'listen') {
+    addSupportReply(hint);
+    go('companion');
+    return;
+  }
+  if (!hint && personalReply(message, intent)) {
+    go('companion');
+    return;
+  }
+  if ((!localModel && !browserModel) || intent) {
+    replyFromIntent(message, intent, null, null, hint);
     go('companion');
     return;
   }
   replyPending = true;
   render();
   const request = new AbortController();
-  const timeout = window.setTimeout(() => request.abort(), 20000);
+  const timeout = window.setTimeout(() => request.abort(), browserModel ? 75000 : 20000);
   try {
-    const response = await fetch('./api/companion', {
+    const result = browserModel ? await browserModel.reply(message, request.signal) : await fetch('./api/companion', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ message, tone: state.tone }),
       signal: request.signal,
+    }).then((response) => {
+      if (!response.ok) throw new Error('Local AI unavailable');
+      return response.json();
     });
-    if (!response.ok) throw new Error('Local AI unavailable');
-    const result = await response.json();
-    replyFromIntent(message, result.route, result.opening, result.minutes);
+    replyFromIntent(message, result.route, result.minutes, result.support, hint);
   } catch {
-    replyFromIntent(message);
-    notify('Local AI was unavailable. A demo reply is shown.');
+    replyFromIntent(message, '', null, null, hint);
+    notify('The model was unavailable. A demo reply is shown.');
   } finally {
     window.clearTimeout(timeout);
     replyPending = false;
@@ -320,17 +429,47 @@ async function respond(message, intent = '') {
   }
 }
 
-function replyFromIntent(message, intent = '', opening = '', minutes = null) {
+function addSupportReply(kind) {
+  const { text, actions } = supportReply(kind, state.tone);
+  addMessage(text, actions);
+}
+
+async function enableBrowserModel() {
+  if (!browserModelAvailable || browserModel || modelLoading) return;
+  modelLoading = true;
+  modelDownloadLabel = 'Preparing download…';
+  render();
+  try {
+    const { loadBrowserModel } = await import('./browser-model.js');
+    browserModel = await loadBrowserModel((percent) => {
+      modelDownloadLabel = percent < 100 ? `Downloading model… ${percent}%` : 'Starting model…';
+      const button = document.querySelector('[data-action="enable-browser-model"]');
+      if (button) button.textContent = modelDownloadLabel;
+    });
+    companionLabel = 'Tuned AI · runs on this device';
+    notify('Tuned AI is ready.');
+  } catch {
+    modelDownloadLabel = 'Retry tuned AI';
+    notify('The model could not load. You can still use the scripted demo.');
+  } finally {
+    modelLoading = false;
+    render();
+  }
+}
+
+function replyFromIntent(message, intent = '', minutes = null, support = null, hint = '') {
   const query = message.toLowerCase();
   const warm = state.tone === 'Warm';
   const weekday = timetable.findIndex(({ day }) => new RegExp(`\\b(?:${day}|${day.slice(0, 3)})\\b`, 'i').test(query));
   const asksAboutWeekday = !intent && weekday >= 0 && /\b(what|when|where|class|classes|lesson|lessons)\b/.test(query);
   const matches = (route, pattern) => intent === route || (!intent && pattern.test(query));
-  if (matches('urgent', urgentLanguage)) {
-    addMessage('If you’re in immediate danger or might hurt yourself, contact local emergency services now or tell a trusted person nearby. They can help you get urgent support.', [['Reach someone', 'contacts']]);
-  } else if (matches('reset', /reset|overwhelm|too much|behind|45 min|\d+\s*(minutes?|mins?)|\d+\s*m\b/)) {
+  if (intent === 'urgent' || intent === 'clinical') {
+    addSupportReply(intent);
+  } else if (intent === 'wellbeing' || hint) {
+    addSupportReply(support || hint || 'general');
+  } else if (matches('reset', /reset|too much|behind|45 min|\d+\s*(minutes?|mins?)|\d+\s*m\b/)) {
     const match = /\b(\d{1,3})\s*(?:minutes?|mins?|m)\b/.exec(query);
-    const lead = opening || (warm ? 'Let’s make the next step smaller.' : 'We can make a plan for the time you have.');
+    const lead = warm ? 'Let’s make the next step smaller.' : 'We can make a plan for the time you have.';
     addMessage(`${lead} Your lab prep is due tomorrow, and Design Studio starts at 14:00.`, [['Build a plan', 'plan', String(minutes ?? match?.[1] ?? '45')], ['Review lab prep', 'details', 'prep'], ['Reach someone', 'contacts']]);
   } else if (matches('missed', /missed|absent|catch|attendance/)) {
     const missed = classes.find((item) => attendanceStatus(item) === 'Marked absent');
@@ -339,9 +478,9 @@ function replyFromIntent(message, intent = '', opening = '', minutes = null) {
   } else if (matches('event', /event|club|makers|campus/)) {
     addMessage('Makers Club open studio runs from 18:30 to 20:00 at the Innovation Hub. Design Studio starts at 14:00, and the sample schedule has no other evening class. You can drop in during the session.', [['Open event', 'details', 'makers'], ['Make time for it', 'plan', '45']]);
   } else if (matches('person', /support|adviser|advisor|counsell?or|tutor|friend|reach|someone/)) {
-    addMessage(`${opening || 'Who would you prefer to talk to?'} You can review and edit the message before trying the demo handoff.`, [['See support options', 'contacts'], ['Draft to a friend', 'draft', 'friend']]);
-  } else if (matches('wellbeing', /rough|stress|struggl|anxious|tired|sad|exhaust|bad week/)) {
-    addMessage(`${opening || (warm ? 'I’m glad you said something.' : 'We can look at your options.')} Would you prefer a smaller plan or to reach someone you trust?`, [['Build a plan', 'plan', '20'], ['Reach someone', 'contacts']]);
+    addMessage('Who would feel comfortable to reach out to? You can start with as much as you’d like to share.', [['See support options', 'contacts'], ['Draft to a friend', 'draft', 'friend']]);
+  } else if (matches('wellbeing', /rough|stress|struggl|tired|sad|tough day/)) {
+    addSupportReply('general');
   } else if (matches('schoolwork', /deadline|due|assignment|homework/)) {
     const task = assignments.find((item) => !state.done.includes(item.id));
     addMessage(task ? `Your next open task is ${task.title}, due ${task.due}.` : 'All the sample assignments are marked complete.', task ? [['Open assignment', 'details', task.id]] : []);
@@ -355,7 +494,7 @@ function replyFromIntent(message, intent = '', opening = '', minutes = null) {
       addMessage('Design Studio is at 14:00 in Studio 3. Bring your sketches. Lab 2 preparation is due tomorrow at 10:00.', [['Open timetable', 'open-timetable', '0'], ['Open lab prep', 'details', 'prep']]);
     }
   } else {
-    addMessage('I can help with the sample schedule, a missed lab, or planning a difficult day. Which one would you like to try?', [['Reset my day', 'starter', 'reset'], ['Catch me up', 'starter', 'missed'], ['Reach someone', 'contacts']]);
+    addMessage('You can talk through what’s on your mind, find someone to reach out to, or ask about your day. What would help?', [['Reach someone', 'contacts'], ['Reset my day', 'starter', 'reset'], ['Catch me up', 'starter', 'missed']]);
   }
 }
 
@@ -373,11 +512,12 @@ function saveMood(id, classId = '') {
   if (modal.open) modal.close();
   messages.push({ role: 'user', text: `I’m feeling ${mood.label.toLowerCase()} today.` });
   const rough = ['rough', 'stretched'].includes(id);
+  const support = supportReply(id === 'stretched' ? 'overload' : 'general', state.tone);
   const suggestions = rough
-    ? [['Build a smaller plan', 'plan', '20'], ['Reach someone', 'contacts']]
+    ? [...support.actions]
     : [['See my schedule', 'open-school'], ['Build a plan', 'plan', '45']];
   if (classId) suggestions.push(['Catch up on class', 'catch-up', classId]);
-  addMessage(rough ? 'Thanks for checking in. Would a smaller plan help, or would you prefer to talk to someone?' : 'Thanks for checking in. We can look at what’s next or make a little room in your day.', suggestions);
+  addMessage(rough ? support.text : 'Thanks for checking in. We can look at what’s next or make a little room in your day.', suggestions);
   go('companion');
 }
 
@@ -464,6 +604,11 @@ const actions = {
   filter(id) { filter = id; render(); view.querySelector(`[data-id="${id}"]`)?.focus(); },
   details: showDetails,
   contacts: showContacts,
+  'enable-browser-model': enableBrowserModel,
+  'support-step'() {
+    addMessage('Take a brief pause if you can. When you’re ready, you could write down one thing you’d like help with, even if it’s just a few words.', [['See support options', 'contacts']]);
+    render();
+  },
   draft: showDraft,
   plan: showPlan,
   hobbies: showHobbies,

@@ -113,6 +113,9 @@ small { font-size: .82rem; }
 .chat-header { display: flex; align-items: center; gap: 10px; padding: 13px 17px; border-bottom: 1px solid var(--line); }
 .chat-header .brand-icon { background: #5a36a4; }
 .chat-header p { font-size: .82rem; color: var(--muted); margin-top: 2px; }
+.model-setup { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 14px; padding: 11px 17px; border-bottom: 1px solid var(--line); }
+.model-setup p { flex: 1 1 220px; font-size: .81rem; color: var(--muted); line-height: 1.4; }
+.model-setup .btn:disabled { cursor: wait; opacity: .74; }
 .messages { flex: 1; max-height: min(540px, 55vh); min-height: 210px; overflow: auto; overscroll-behavior: contain; padding: 17px; display: flex; align-items: flex-start; flex-direction: column; gap: 11px; }
 .bubble { max-width: 88%; padding: 10px 13px; line-height: 1.5; border-radius: 15px 15px 15px 4px; background: var(--soft); color: #302044; font-size: .94rem; white-space: pre-wrap; overflow-wrap: anywhere; }
 .bubble.user { align-self: flex-end; border-radius: 15px 15px 4px 15px; color: #fff; background: #5a36a4; }
