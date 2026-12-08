@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#f8f5ef">
+  <meta name="description" content="A student companion for school, campus life, and the days that feel like a lot.">
+  <title>Count on Me</title>
+  <link rel="icon" href="./icon.png" type="image/png">
+  <link rel="manifest" href="./manifest.webmanifest">
+  <link rel="stylesheet" href="./app.css">
+  <script type="module" src="./app.js"></script>
+</head>
+<body>
+  <div class="shell">
+    <aside class="sidebar">
+      <a href="#today" class="brand" aria-label="Count on Me home"><span class="brand-icon" aria-hidden="true"><i></i><i></i></span><span>Count on Me</span></a>
+      <nav class="nav" aria-label="Main navigation">
+        <a href="#today" data-tab="today"><span aria-hidden="true">◈</span>Today</a>
+        <a href="#companion" data-tab="companion"><span aria-hidden="true">✦</span>Companion</a>
+        <a href="#school" data-tab="school"><span aria-hidden="true">▦</span>School</a>
+        <a href="#settings" data-tab="settings"><span aria-hidden="true">⚙</span>Settings</a>
+      </nav>
+      <div class="sidebar-foot"><span class="demo-dot" aria-hidden="true"></span> Student demo</div>
+    </aside>
+    <div class="workspace">
+      <header class="topbar">
+        <a href="#today" class="brand mobile-brand"><span class="brand-icon" aria-hidden="true"><i></i><i></i></span>Count on Me</a>
+        <div class="topbar-account"><span class="demo-label"><span class="demo-dot" aria-hidden="true"></span> Sample school data</span><a href="#settings" class="student-avatar" aria-label="Student settings">M</a></div>
+      </header>
+      <main id="view" class="view" tabindex="-1"></main>
+    </div>
+  </div>
+  <dialog id="modal" aria-labelledby="modal-title">
+    <div id="modal-content"></div>
+  </dialog>
+  <template id="close-template"><form method="dialog"><button type="submit" class="icon-button" aria-label="Close dialog">×</button></form></template>
+  <div id="toast" class="toast" role="status" hidden></div>
+  <noscript>Turn on JavaScript to use the Count on Me demo.</noscript>
+</body>
+</html>

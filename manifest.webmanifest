@@ -1,0 +1,15 @@
+{
+  "id": "./",
+  "name": "Count on Me",
+  "short_name": "Count on Me",
+  "description": "A personal companion for school and campus life.",
+  "start_url": "./#today",
+  "scope": "./",
+  "display": "standalone",
+  "background_color": "#f8f5ef",
+  "theme_color": "#f8f5ef",
+  "icons": [
+    { "src": "./icon.png", "sizes": "192x192", "type": "image/png", "purpose": "any" },
+    { "src": "./icon-large.png", "sizes": "512x512", "type": "image/png", "purpose": "any" }
+  ]
+}
